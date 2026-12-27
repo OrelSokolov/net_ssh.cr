@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  # A library shard ships no binaries — the source itself is the artifact.
+  # The gate is the full offline suite on every desktop OS (same wiring as
+  # ci.yml); on success a GitHub Release with generated notes is published.
+  spec:
+    name: Spec gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - name: Install libssh2 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssh2-1-dev
+      - name: Install libssh2 (macOS)
+        if: runner.os == 'macOS'
+        run: brew install libssh2
+      - name: Install libssh2 (Windows, vcpkg)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: vcpkg install libssh2
+      - name: Wire libssh2 into the MSVC linker (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
+          Copy-Item "$root\lib\libssh2.lib" "$root\lib\ssh2.lib"
+          $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
+          "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - run: crystal spec
+
+  release:
+    name: GitHub Release
+    needs: spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true

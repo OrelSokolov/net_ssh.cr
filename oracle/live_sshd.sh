@@ -21,16 +21,27 @@ if [ ! -x root/usr/sbin/sshd ]; then
   dpkg -x openssh-server_*.deb root
 fi
 
-cp root/usr/lib/openssh/sshd-session root/usr/lib/openssh/sshd-auth /tmp/.lssh/
-python3 - <<'EOF'
-for src in ["root/usr/sbin/sshd", "/tmp/.lssh/sshd-session", "/tmp/.lssh/sshd-auth"]:
+# OpenSSH >= 9.8: session/auth logic lives in separate binaries with
+# hardcoded /usr/lib/openssh paths — copy them to /tmp/.lssh and patch.
+# Older releases (e.g. Ubuntu 24.04, OpenSSH 9.6) keep everything inside
+# the sshd binary itself, so there is nothing to copy or patch.
+SESSION_BINS=""
+for f in sshd-session sshd-auth; do
+  if [ -f "root/usr/lib/openssh/$f" ]; then
+    cp "root/usr/lib/openssh/$f" /tmp/.lssh/
+    SESSION_BINS="$SESSION_BINS /tmp/.lssh/$f"
+  fi
+done
+python3 - "$SESSION_BINS" <<'EOF'
+import sys
+for src in ["root/usr/sbin/sshd"] + sys.argv[1].split():
     data = open(src, "rb").read()
     for old, new in [(b"/usr/lib/openssh/sshd-session", b"/tmp/.lssh/sshd-session"),
                      (b"/usr/lib/openssh/sshd-auth",    b"/tmp/.lssh/sshd-auth")]:
         data = data.replace(old, new + b"\x00" * (len(old) - len(new)))
     open(src, "wb").write(data)
 EOF
-chmod +x root/usr/sbin/sshd /tmp/.lssh/sshd-session /tmp/.lssh/sshd-auth
+chmod +x root/usr/sbin/sshd $SESSION_BINS
 
 [ -f hostkey ] || ssh-keygen -t ed25519 -f hostkey -N '' -q
 
@@ -40,7 +51,7 @@ Port $PORT
 ListenAddress 127.0.0.1
 HostKey $D/hostkey
 PidFile $D/sshd.pid
-AuthorizedKeysFile /home/oleg/myshards/net_ssh.cr/oracle/fixtures/authorized_test
+AuthorizedKeysFile $D/../oracle/fixtures/authorized_test
 StrictModes no
 UsePAM no
 PermitRootLogin no

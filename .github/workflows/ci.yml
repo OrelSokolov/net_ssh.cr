@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Cross-platform type-check of the shard + every spec file against each
+  # desktop target. --no-codegen skips LLVM codegen and linking, so no
+  # libssh2 toolchain is needed — only the target-specific stdlib bindings
+  # (:windows / :darwin) shipped with the compiler.
+  compile:
+    name: Compile ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-linux-gnu
+          - aarch64-linux-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - name: Type-check shard and specs
+        run: |
+          set -e
+          crystal build --no-codegen --target "${{ matrix.target }}" src/net_ssh_cr.cr
+          for spec in spec/*_spec.cr; do
+            crystal build --no-codegen --target "${{ matrix.target }}" "$spec"
+          done
+
+  # Offline oracle suite. Needs the real libssh2 to link the spec binary
+  # (ssh2.cr declares @[Link("ssh2", pkg_config: "libssh2")]).
+  spec-linux:
+    name: Spec on Linux (crystal ${{ matrix.crystal }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        crystal: [latest, "1.21"] # 1.21 = minimum from shard.yml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - name: Install libssh2 (>= 1.11, required by ssh2.cr)
+        run: sudo apt-get update && sudo apt-get install -y libssh2-1-dev
+      - run: crystal spec
+
+  spec-macos:
+    name: Spec on macOS
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - name: Install libssh2
+        run: brew install libssh2
+      - run: crystal spec
+
+  # Crystal links "ssh2" while vcpkg ships libssh2.lib / libssh2.dll, so the
+  # import library is copied to the name link.exe looks for; %LIB% feeds the
+  # MSVC linker, %PATH% lets the spec binary resolve libssh2.dll at runtime.
+  spec-windows:
+    name: Spec on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - name: Install libssh2 (vcpkg)
+        shell: pwsh
+        run: vcpkg install libssh2
+      - name: Wire libssh2 into the MSVC linker
+        shell: pwsh
+        run: |
+          $root = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
+          Copy-Item "$root\lib\libssh2.lib" "$root\lib\ssh2.lib"
+          $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
+          "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - run: crystal spec
+        shell: pwsh
+
+  # Live integration suite (exec / scp round-trips, encrypted-key auth)
+  # against an unprivileged localhost sshd raised by oracle/live_sshd.sh.
+  spec-live-linux:
+    name: Live specs (localhost sshd)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      USER: runner
+      SSH_ORACLE_LIVE: "1"
+      SSH_ORACLE_PORT: "2222"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - name: Install libssh2
+        run: sudo apt-get update && sudo apt-get install -y libssh2-1-dev
+      - name: Start unprivileged sshd on 127.0.0.1:2222
+        run: |
+          set -e
+          oracle/live_sshd.sh &
+          for _ in $(seq 1 30); do
+            (exec 3<>/dev/tcp/127.0.0.1/2222) 2>/dev/null && break
+            sleep 1
+          done
+          (exec 3<>/dev/tcp/127.0.0.1/2222) 2>/dev/null || {
+            echo "sshd did not come up on 127.0.0.1:2222" >&2
+            exit 1
+          }
+      - name: Run live specs
+        run: crystal spec spec/live_spec.cr
+      - name: Stop sshd
+        if: always()
+        run: |
+          [ -f .live_sshd/sshd.pid ] && kill "$(cat .live_sshd/sshd.pid)" 2>/dev/null || true

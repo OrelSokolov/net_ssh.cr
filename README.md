@@ -1,5 +1,7 @@
 # net_ssh.cr
 
+[![CI](https://github.com/OrelSokolov/net_ssh.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/OrelSokolov/net_ssh.cr/actions/workflows/ci.yml)
+
 A Crystal port of the **net-ssh 7.3** API over **libssh2**
 ([spider-gazelle/ssh2.cr](https://github.com/spider-gazelle/ssh2.cr)),
 plus ports of the `sshkey` gem (key parsing/fingerprints) and OpenBSD's
@@ -23,8 +25,17 @@ dependencies:
 shards install
 ```
 
-Requires libssh2 headers/library in the system
-(`/usr/include/libssh2.h`, `libssh2.so.1`).
+Requires libssh2 headers/library in the system (`libssh2` >= 1.11 is
+enforced by ssh2.cr via pkg-config):
+
+```sh
+# Debian/Ubuntu
+sudo apt-get install libssh2-1-dev
+# macOS
+brew install libssh2
+# Windows (MSVC): vcpkg install libssh2   (see .github/workflows/ci.yml
+# for the ssh2.lib / %LIB% / %PATH% wiring)
+```
 
 ## Usage
 
@@ -88,6 +99,26 @@ SSH_ORACLE_LIVE=1 ... # live cases against localhost sshd (oracle/live_sshd.sh)
 
 Oracle: offline deterministic cases (KeyFactory on fixture keys,
 fingerprints, pub formatting) recorded with the real net-ssh 7.3 into
+`oracle/expected.yml` — 15 cases, 6/6 spec groups. Live cases (exec
+round-trip, scp upload/download, auth with an encrypted key + passphrase)
+are run by `spec/live_spec.cr` against the unprivileged sshd and skip
+when no server is available.
+
+## CI/CD
+
+GitHub Actions (`.github/workflows/`), Linux / macOS / Windows:
+
+- **CI** (`ci.yml`, on push/PR):
+  - cross-platform type-check of the shard + specs on 6 targets
+    (x86_64 / aarch64 × Linux / macOS / Windows) via
+    `crystal build --no-codegen --target`;
+  - offline `crystal spec` on native runners — Linux (Crystal latest and
+    1.21, the minimum from shard.yml), macOS, Windows (libssh2 via vcpkg);
+  - live specs against an unprivileged localhost sshd on Linux
+    (`SSH_ORACLE_LIVE=1`, `oracle/live_sshd.sh`).
+- **Release** (`release.yml`, on `v*` tags): the offline suite re-runs as a
+  gate on all three OSes, then a GitHub Release with generated notes is
+  published (a library shard ships no binaries).
 `oracle/expected.yml` — 15 cases, 6/6 spec groups. Live cases (exec
 round-trip, scp upload/download, auth with an encrypted key + passphrase)
 are run by `spec/live_spec.cr` against the unprivileged sshd and skip
