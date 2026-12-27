@@ -9,8 +9,9 @@ permissions:
 
 jobs:
   # A library shard ships no binaries — the source itself is the artifact.
-  # The gate is the full offline suite on every desktop OS (same wiring as
-  # ci.yml); on success a GitHub Release with generated notes is published.
+  # The gate is the full offline suite on Linux and macOS (same wiring as
+  # ci.yml; Windows is blocked upstream by ssh2.cr, see ci.yml); on
+  # success a GitHub Release with generated notes is published.
   spec:
     name: Spec gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -18,9 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    env:
-      VCPKG_DEFAULT_TRIPLET: x64-windows
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
@@ -30,19 +29,6 @@ jobs:
       - name: Install libssh2 (macOS)
         if: runner.os == 'macOS'
         run: brew install libssh2
-      - name: Install libssh2 (Windows, vcpkg)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: vcpkg install libssh2
-      - name: Wire libssh2 into the MSVC linker (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $root = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
-          Copy-Item "$root\lib\libssh2.lib" "$root\lib\ssh2.lib"
-          $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
-          "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Install shard dependencies
         run: shards install
       - run: crystal spec

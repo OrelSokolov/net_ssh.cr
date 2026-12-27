@@ -25,13 +25,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # No *-windows-msvc targets yet: ssh2.cr's `alias Stat = LibC::Stat`
+        # (lib_ssh2.cr) fails to type-check on Windows — Crystal's Windows
+        # LibC defines no `struct Stat`. Re-add them once ssh2.cr patches it.
         target:
           - x86_64-linux-gnu
           - aarch64-linux-gnu
           - x86_64-apple-darwin
           - aarch64-apple-darwin
-          - x86_64-pc-windows-msvc
-          - aarch64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
@@ -77,33 +78,11 @@ jobs:
       - run: shards install
       - run: crystal spec
 
-  # Crystal links "ssh2" while vcpkg ships libssh2.lib / libssh2.dll, so the
-  # import library is copied to the name link.exe looks for; %LIB% feeds the
-  # MSVC linker, %PATH% lets the spec binary resolve libssh2.dll at runtime.
-  spec-windows:
-    name: Spec on Windows
-    runs-on: windows-latest
-    timeout-minutes: 20
-    env:
-      VCPKG_DEFAULT_TRIPLET: x64-windows
-    steps:
-      - uses: actions/checkout@v7
-      - uses: crystal-lang/install-crystal@v1
-      - name: Install libssh2 (vcpkg)
-        shell: pwsh
-        run: vcpkg install libssh2
-      - name: Wire libssh2 into the MSVC linker
-        shell: pwsh
-        run: |
-          $root = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
-          Copy-Item "$root\lib\libssh2.lib" "$root\lib\ssh2.lib"
-          $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
-          "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - run: shards install
-        shell: pwsh
-      - run: crystal spec
-        shell: pwsh
+  # No Windows spec job yet: ssh2.cr cannot be built for Windows — its
+  # `alias Stat = LibC::Stat` (src/lib_ssh2.cr) references a type absent
+  # from Crystal's Windows LibC bindings (both msvc and gnu). This breaks
+  # the build on native Windows the same way it breaks the cross
+  # type-check. Revisit after an upstream ssh2.cr fix.
 
   # Live integration suite (exec / scp round-trips, encrypted-key auth)
   # against an unprivileged localhost sshd raised by oracle/live_sshd.sh.

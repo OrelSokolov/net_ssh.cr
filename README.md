@@ -33,9 +33,10 @@ enforced by ssh2.cr via pkg-config):
 sudo apt-get install libssh2-1-dev
 # macOS
 brew install libssh2
-# Windows (MSVC): vcpkg install libssh2   (see .github/workflows/ci.yml
-# for the ssh2.lib / %LIB% / %PATH% wiring)
 ```
+
+Windows: not yet buildable — the ssh2.cr transport references
+`LibC::Stat`, which Crystal's Windows LibC bindings don't define.
 
 ## Usage
 
@@ -109,16 +110,21 @@ when no server is available.
 GitHub Actions (`.github/workflows/`), Linux / macOS / Windows:
 
 - **CI** (`ci.yml`, on push/PR):
-  - cross-platform type-check of the shard + specs on 6 targets
-    (x86_64 / aarch64 × Linux / macOS / Windows) via
+  - cross-platform type-check of the shard + specs on 4 targets
+    (x86_64 / aarch64 × Linux / macOS) via
     `crystal build --no-codegen --target`;
   - offline `crystal spec` on native runners — Linux (Crystal latest and
-    1.21, the minimum from shard.yml), macOS, Windows (libssh2 via vcpkg);
+    1.21, the minimum from shard.yml) and macOS;
   - live specs against an unprivileged localhost sshd on Linux
     (`SSH_ORACLE_LIVE=1`, `oracle/live_sshd.sh`).
 - **Release** (`release.yml`, on `v*` tags): the offline suite re-runs as a
-  gate on all three OSes, then a GitHub Release with generated notes is
+  gate on Linux and macOS, then a GitHub Release with generated notes is
   published (a library shard ships no binaries).
+
+Windows jobs are disabled: ssh2.cr fails to type-check/build on Windows
+(`alias Stat = LibC::Stat` in its `lib_ssh2.cr`; Crystal's Windows LibC
+has no `struct Stat`). They can be re-added once that is fixed upstream
+([spider-gazelle/ssh2.cr](https://github.com/spider-gazelle/ssh2.cr)).
 `oracle/expected.yml` — 15 cases, 6/6 spec groups. Live cases (exec
 round-trip, scp upload/download, auth with an encrypted key + passphrase)
 are run by `spec/live_spec.cr` against the unprivileged sshd and skip
