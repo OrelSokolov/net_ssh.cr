@@ -35,6 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
+      - name: Install shard dependencies
+        run: shards install
       - name: Type-check shard and specs
         run: |
           set -e
@@ -60,6 +62,7 @@ jobs:
           crystal: ${{ matrix.crystal }}
       - name: Install libssh2 (>= 1.11, required by ssh2.cr)
         run: sudo apt-get update && sudo apt-get install -y libssh2-1-dev
+      - run: shards install
       - run: crystal spec
 
   spec-macos:
@@ -71,6 +74,7 @@ jobs:
       - uses: crystal-lang/install-crystal@v1
       - name: Install libssh2
         run: brew install libssh2
+      - run: shards install
       - run: crystal spec
 
   # Crystal links "ssh2" while vcpkg ships libssh2.lib / libssh2.dll, so the
@@ -96,6 +100,8 @@ jobs:
           $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
           "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - run: shards install
+        shell: pwsh
       - run: crystal spec
         shell: pwsh
 
@@ -126,6 +132,8 @@ jobs:
             echo "sshd did not come up on 127.0.0.1:2222" >&2
             exit 1
           }
+      - name: Install shard dependencies
+        run: shards install
       - name: Run live specs
         run: crystal spec spec/live_spec.cr
       - name: Stop sshd

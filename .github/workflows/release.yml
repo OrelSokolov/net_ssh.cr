@@ -43,6 +43,8 @@ jobs:
           $libPath = "$root\lib" + $(if ($env:LIB) { ";$env:LIB" } else { "" })
           "LIB=$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Install shard dependencies
+        run: shards install
       - run: crystal spec
 
   release:
