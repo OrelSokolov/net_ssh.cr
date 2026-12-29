@@ -17,8 +17,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
-      # See the note on spec-macos in ci.yml: without this, brew rebuilds the
-      # preinstalled libssh2 + openssl@4 from source on Intel macOS (~14 min).
+      # See the note on spec-macos in ci.yml: Homebrew has no Intel macOS
+      # bottles, so a brew upgrade of the preinstalled libssh2 is a ~14-min
+      # source build. Don't refresh the index before the fallback install.
       HOMEBREW_NO_AUTO_UPDATE: "1"
     strategy:
       fail-fast: false
@@ -34,7 +35,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssh2-1-dev
       - name: Install libssh2 (macOS)
         if: runner.os == 'macOS'
-        run: brew install libssh2
+        # Only when the image doesn't already ship it — see ci.yml.
+        run: pkg-config --exists 'libssh2 >= 1.11' || brew install libssh2
       - name: Install shard dependencies
         run: shards install
       - run: crystal spec
