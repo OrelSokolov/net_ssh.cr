@@ -16,6 +16,10 @@ jobs:
     name: Spec gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # See the note on spec-macos in ci.yml: without this, brew rebuilds the
+      # preinstalled libssh2 + openssl@4 from source on Intel macOS (~14 min).
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     strategy:
       fail-fast: false
       matrix:

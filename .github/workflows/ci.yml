@@ -77,6 +77,13 @@ jobs:
     # and move back to macos-latest once arm64 capacity recovers.
     runs-on: macos-26-intel
     timeout-minutes: 20
+    env:
+      # Homebrew no longer bottles for Intel macOS (GitHub drops Intel runners
+      # in 2027): with auto-update on, `brew install libssh2` upgraded the
+      # preinstalled libssh2 and its openssl@4 from source — 14 of the 20 min.
+      # The image already ships libssh2 1.11.1; without the update brew sees it
+      # as current and the step is a no-op.
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
