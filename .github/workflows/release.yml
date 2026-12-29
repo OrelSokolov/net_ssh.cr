@@ -17,16 +17,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
-      # See the note on spec-macos in ci.yml: Homebrew has no Intel macOS
-      # bottles, so a brew upgrade of the preinstalled libssh2 is a ~14-min
-      # source build. Don't refresh the index before the fallback install.
+      # See the note on spec-macos in ci.yml: the macOS step only falls back to
+      # brew when libssh2 is missing; don't refresh the index before that.
       HOMEBREW_NO_AUTO_UPDATE: "1"
     strategy:
       fail-fast: false
       matrix:
-        # Intel macOS, not macos-latest (arm64, chronically unacquired) — see
-        # the note on spec-macos in ci.yml.
-        os: [ubuntu-latest, macos-26-intel]
+        # macOS may be cancelled "not acquired" (arm64 capacity) — re-run the
+        # job; see spec-macos in ci.yml.
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1

@@ -68,29 +68,27 @@ jobs:
 
   spec-macos:
     name: Spec on macOS
-    # Not macos-latest (= macos-26 arm64): since Nov 2026 GitHub's hosted arm64
-    # Macs are over capacity — such jobs sit in the queue and are cancelled after
-    # ~15 min with "not acquired by Runner", zero steps run
-    # (actions/runner-images#15291). timeout-minutes doesn't help (the job never
-    # starts). The Intel pool is separate; the offline suite has no arch-specific
-    # code (aarch64-apple-darwin is type-checked in `compile`), so run it on x64
-    # and move back to macos-latest once arm64 capacity recovers.
-    runs-on: macos-26-intel
+    # macos-latest = macos-26 arm64. Since Nov 2026 GitHub is short of hosted
+    # arm64 Macs (actions/runner-images#15291): a job may sit in the queue and
+    # get cancelled after ~15 min with "not acquired by Runner", zero steps run.
+    # Nothing to fix on our side and timeout-minutes doesn't apply before the
+    # job starts — just re-run that one job (gh run rerun --job <id>) until it
+    # gets a runner. The Intel pool (macos-26-intel) dodges the queue, but
+    # Homebrew has no Intel bottles and GitHub retires Intel runners in 2027.
+    runs-on: macos-latest
     timeout-minutes: 20
     env:
-      # Homebrew no longer bottles for Intel macOS (GitHub drops Intel runners
-      # in 2027), so any brew upgrade here is a source build. Keep brew from
-      # refreshing its index before the fallback install below.
+      # Don't refresh brew's index before the fallback install below — the
+      # runner image is fresh anyway.
       HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
       - name: Install libssh2
-        # The image already ships libssh2 1.11.1 — never `brew install` it
-        # unconditionally: brew deems that version outdated and rebuilds it plus
-        # openssl@4 from source (12-14 min of the 20-min budget, even with
-        # HOMEBREW_NO_AUTO_UPDATE). Fall back to brew only when the .pc is
-        # missing — the same check the linker does for pkg_config: "libssh2".
+        # The image already ships libssh2 1.11.1; a bare `brew install` deems it
+        # outdated and upgrades it (on Intel even from source, 12-14 min). Fall
+        # back to brew only when the .pc is missing — the same check the linker
+        # does for pkg_config: "libssh2".
         run: pkg-config --exists 'libssh2 >= 1.11' || brew install libssh2
       - run: shards install
       - run: crystal spec
