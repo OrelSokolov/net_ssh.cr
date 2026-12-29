@@ -19,7 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Intel macOS, not macos-latest (arm64, chronically unacquired) — see
+        # the note on spec-macos in ci.yml.
+        os: [ubuntu-latest, macos-26-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1

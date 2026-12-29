@@ -68,7 +68,14 @@ jobs:
 
   spec-macos:
     name: Spec on macOS
-    runs-on: macos-latest
+    # Not macos-latest (= macos-26 arm64): since Nov 2026 GitHub's hosted arm64
+    # Macs are over capacity — such jobs sit in the queue and are cancelled after
+    # ~15 min with "not acquired by Runner", zero steps run
+    # (actions/runner-images#15291). timeout-minutes doesn't help (the job never
+    # starts). The Intel pool is separate; the offline suite has no arch-specific
+    # code (aarch64-apple-darwin is type-checked in `compile`), so run it on x64
+    # and move back to macos-latest once arm64 capacity recovers.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
